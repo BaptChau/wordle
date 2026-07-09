@@ -1,0 +1,112 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"strings"
+)
+
+func green(s string) string {
+	return "\033[32m" + s + "\033[0m"
+}
+func red(s string) string {
+	return "\033[31m" + s + "\033[0m"
+}
+func yellow(s string) string {
+	return "\033[93m" + s + "\033[0m"
+}
+
+type color int
+
+const (
+	Rouge color = iota
+	Vert
+	Jaune
+	Reset
+)
+
+type WordObj struct {
+	Word     string `json:"word"`
+	Length   int    `json:"length"`
+	Category string `json:"category"`
+	Language string `json:"language"`
+}
+
+func main() {
+	fmt.Println("Bienvenue dans le wordle terminal !")
+	fmt.Println("Vous cherchez un mot de 5 lettres en Français avec 5 essais")
+	tries := 5
+	countTries := 0
+	resp, err := http.Get("https://random-words-api.kushcreates.com/api?language=fr&length=5&type=uppercase&words=1")
+	if err != nil {
+		log.Fatalln("erreur de récupération")
+	}
+
+	defer resp.Body.Close()
+	var words []WordObj
+	json.NewDecoder(resp.Body).Decode(&words)
+	if len(words) == 0 {
+		log.Fatalln("Aucun mot reçu")
+	}
+	var guess string
+	solution := words[0].Word
+
+	for countTries < tries {
+
+		var result [5]int
+		var checked [5]bool
+		fmt.Println("Devinez le mot du jour")
+		fmt.Scanln(&guess)
+
+		splittedGuess := []rune(strings.ToUpper(guess))
+		splittedWord := []rune(strings.ToUpper(solution))
+
+		if len(splittedGuess) != 5 {
+			fmt.Println("Le mot doit faire 5 lettres")
+			continue
+		}
+
+		if strings.ToUpper(guess) == solution {
+			fmt.Println("🎉🎉🎉Félicitation tu as trouvé le mot🎉🎉🎉")
+			fmt.Println(green(strings.ToUpper(solution)))
+			return
+		} else {
+			//cherche les lettres bien placé
+			for i := 0; i < len(splittedWord); i++ {
+				if splittedWord[i] == splittedGuess[i] {
+					result[i] = int(Vert)
+					checked[i] = true
+				}
+			}
+			for i := 0; i < len(splittedWord); i++ {
+				if result[i] == int(Vert) {
+					continue
+				}
+				for j := 0; j < len(splittedWord); j++ {
+					if splittedGuess[i] == splittedWord[j] && !checked[j] {
+						result[i] = int(Jaune)
+						checked[j] = true
+						break
+					}
+				}
+			}
+
+			for i, r := range result {
+				letter := string(splittedGuess[i])
+				switch r {
+				case int(Vert):
+					fmt.Print(green(letter), " ")
+				case int(Jaune):
+					fmt.Print(yellow(letter), " ")
+				default:
+					fmt.Print(red(letter), " ")
+				}
+			}
+			fmt.Println()
+			countTries++
+		}
+	}
+	fmt.Println("Tu n'as pas trouvé la solution ! Le mot était", solution)
+}
