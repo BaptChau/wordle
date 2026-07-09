@@ -34,34 +34,78 @@ type WordObj struct {
 	Language string `json:"language"`
 }
 
+func fetchWord() (string, error) {
+	url := "https://random-words-api.kushcreates.com/api?language=fr&length=5&type=uppercase&words=1"
+	resp, err := http.Get(url)
+	if err != nil {
+		log.Fatalln("error while fetching")
+	}
+	defer resp.Body.Close()
+	var words [1]WordObj
+	json.NewDecoder(resp.Body).Decode(&words)
+	return words[0].Word, nil
+}
+
+func render(guess string, result [5]color) {
+	splittedGuess := []rune(strings.ToUpper(guess))
+	for i, r := range result {
+		letter := string(splittedGuess[i])
+		switch r {
+		case Vert:
+			fmt.Print(green(letter), " ")
+		case Jaune:
+			fmt.Print(yellow(letter), " ")
+		default:
+			fmt.Print(red(letter), " ")
+		}
+	}
+}
+
+func evaluate(guess []rune, solution string) [5]color {
+	var checked [5]bool
+	var result [5]color
+	splittedWord := []rune(strings.ToUpper(solution))
+
+	//cherche les lettres bien placé
+	for i := 0; i < len(splittedWord); i++ {
+		if splittedWord[i] == guess[i] {
+			result[i] = Vert
+			checked[i] = true
+		}
+	}
+	for i := 0; i < len(splittedWord); i++ {
+		if result[i] == Vert {
+			continue
+		}
+		for j := 0; j < len(splittedWord); j++ {
+			if guess[i] == splittedWord[j] && !checked[j] {
+				result[i] = Jaune
+				checked[j] = true
+				break
+			}
+		}
+	}
+
+	return result
+}
+
 func main() {
 	fmt.Println("Bienvenue dans le wordle terminal !")
 	fmt.Println("Vous cherchez un mot de 5 lettres en Français avec 5 essais")
 	tries := 5
 	countTries := 0
-	resp, err := http.Get("https://random-words-api.kushcreates.com/api?language=fr&length=5&type=uppercase&words=1")
+	solution, err := fetchWord()
 	if err != nil {
 		log.Fatalln("erreur de récupération")
 	}
 
-	defer resp.Body.Close()
-	var words []WordObj
-	json.NewDecoder(resp.Body).Decode(&words)
-	if len(words) == 0 {
-		log.Fatalln("Aucun mot reçu")
-	}
 	var guess string
-	solution := words[0].Word
 
 	for countTries < tries {
-
-		var result [5]int
-		var checked [5]bool
 		fmt.Println("Devinez le mot du jour")
 		fmt.Scanln(&guess)
 
 		splittedGuess := []rune(strings.ToUpper(guess))
-		splittedWord := []rune(strings.ToUpper(solution))
 
 		if len(splittedGuess) != 5 {
 			fmt.Println("Le mot doit faire 5 lettres")
@@ -73,37 +117,8 @@ func main() {
 			fmt.Println(green(strings.ToUpper(solution)))
 			return
 		} else {
-			//cherche les lettres bien placé
-			for i := 0; i < len(splittedWord); i++ {
-				if splittedWord[i] == splittedGuess[i] {
-					result[i] = int(Vert)
-					checked[i] = true
-				}
-			}
-			for i := 0; i < len(splittedWord); i++ {
-				if result[i] == int(Vert) {
-					continue
-				}
-				for j := 0; j < len(splittedWord); j++ {
-					if splittedGuess[i] == splittedWord[j] && !checked[j] {
-						result[i] = int(Jaune)
-						checked[j] = true
-						break
-					}
-				}
-			}
-
-			for i, r := range result {
-				letter := string(splittedGuess[i])
-				switch r {
-				case int(Vert):
-					fmt.Print(green(letter), " ")
-				case int(Jaune):
-					fmt.Print(yellow(letter), " ")
-				default:
-					fmt.Print(red(letter), " ")
-				}
-			}
+			result := evaluate(splittedGuess, solution)
+			render(guess, result)
 			fmt.Println()
 			countTries++
 		}
